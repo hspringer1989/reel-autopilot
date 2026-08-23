@@ -18,12 +18,19 @@ kann der Upload des Hauptdienstes noch laufen (er setzt den Status erst nach dem
 auf "published"). Es endet um INSTANT_PUBLISH_UNTIL, damit eine späte Abend-Freigabe
 nicht nachts rausgeht, sondern den nächsten regulären Slot nimmt.
 
-Gegen doppeltes Posten greifen drei Sperren:
+Gegen doppeltes Posten greifen vier Sperren:
   1. das Karenz-Fenster (kein Überlappen mit dem laufenden Slot-Upload),
-  2. `_posted_today()` — heute schon ein Reel veröffentlicht? Dann Ruhe,
-  3. der Claim `approved` → `publishing` in derselben DB-Session, bevor der Upload
+  2. `_upload_in_flight()` — liegt eine gestagte .mp4 im PUBLIC_MEDIA_DIR, lädt gerade
+     jemand ein Reel hoch,
+  3. `_posted_today()` — heute schon ein Reel veröffentlicht? Dann Ruhe,
+  4. der Claim `approved` → `publishing` in derselben DB-Session, bevor der Upload
      startet. `publish_next_approved()` des Hauptdienstes sucht nur nach "approved"
      und findet das Reel damit nicht mehr.
+
+Sperre 2 ist nötig, weil `publish_reel()` bis zu ~10 Minuten auf Instagrams
+Videoverarbeitung wartet (60 Versuche à 10 s) und den Status erst DANACH auf
+"published" setzt. Ein reiner Zeitpuffer müsste diese zehn Minuten abdecken; die
+gestagte Datei zeigt den laufenden Upload dagegen direkt an.
 
 Bei mehreren POSTING_SLOTS heilt der Dienst nur den ERSTEN Slot des Tages; danach
 greift Sperre 2. Konfiguriert wird alles über die .env (Default: aus).
@@ -32,6 +39,7 @@ from __future__ import annotations
 
 import asyncio
 import sys
+import time
 from datetime import datetime, timezone
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -88,6 +96,30 @@ def _posted_today(day: str) -> bool:
             )
         ).scalars().all()
     return any(_local_day(s) == day for s in stamps if s)
+
+
+def _upload_in_flight(max_age_s: int = 900) -> bool:
+    """Lädt gerade jemand ein Reel hoch?
+
+    `_stage_media()` kopiert das Video unter einem Zufallsnamen ins PUBLIC_MEDIA_DIR
+    (Instagram holt es sich von dort) und löscht es im finally-Zweig wieder. Solange
+    dort eine .mp4 liegt, läuft ein Upload — das ist der direkte Live-Indikator dafür,
+    dass der Hauptdienst noch an seinem Slot-Post arbeitet, und deckt auch die ~10
+    Minuten ab, die Instagram für die Videoverarbeitung brauchen darf.
+
+    Ältere Dateien gelten als Leiche eines abgestürzten Laufs und blockieren nicht.
+    """
+    directory = Path(config.PUBLIC_MEDIA_DIR or "")
+    if not directory.is_dir():
+        return False
+    now = time.time()
+    for path in directory.glob("*.mp4"):
+        try:
+            if now - path.stat().st_mtime < max_age_s:
+                return True
+        except OSError:  # gerade weggeräumt
+            continue
+    return False
 
 
 def _claim_oldest_approved() -> tuple[int, str, str] | None:
@@ -177,6 +209,9 @@ async def _tick() -> None:
     if not _window_open(now.strftime("%H:%M"), start, config.INSTANT_PUBLISH_UNTIL):
         return
     if _posted_today(now.strftime("%Y-%m-%d")):
+        return
+    if _upload_in_flight():
+        logger.info("Ein Upload läuft bereits — Nachzügler wartet")
         return
     claim = _claim_oldest_approved()
     if claim is None:

@@ -25,20 +25,24 @@ def _reel(status: str, published_at: str = "") -> int:
 # ── Fenster ───────────────────────────────────────────────────────────────
 
 def test_fenster_beginnt_erst_nach_der_karenz(monkeypatch):
-    """Waehrend des laufenden Slot-Uploads haelt der Nachzuegler still."""
+    """Waehrend des laufenden Slot-Uploads haelt der Nachzuegler still.
+
+    Die Karenz muss die Instagram-Videoverarbeitung ueberdauern: publish_reel() pollt
+    60× à 10 s, also bis zu ~10 Minuten, und setzt den Status erst danach.
+    """
     monkeypatch.setattr(config, "POSTING_SLOTS", ["09:00"])
-    monkeypatch.setattr(config, "INSTANT_PUBLISH_GRACE_MIN", 5)
+    monkeypatch.setattr(config, "INSTANT_PUBLISH_GRACE_MIN", 12)
     start = ip._start_hhmm()
-    assert start == "09:05"
+    assert start == "09:12"
     assert not ip._window_open("09:00", start, "20:00")
-    assert not ip._window_open("09:04", start, "20:00")
-    assert ip._window_open("09:05", start, "20:00")
-    assert ip._window_open("09:11", start, "20:00")   # der Fall von Reel #114
+    assert not ip._window_open("09:10", start, "20:00")   # Upload kann noch laufen
+    assert ip._window_open("09:12", start, "20:00")
+    assert ip._window_open("09:30", start, "20:00")
 
 
 def test_fenster_endet_am_abend(monkeypatch):
     monkeypatch.setattr(config, "POSTING_SLOTS", ["09:00"])
-    monkeypatch.setattr(config, "INSTANT_PUBLISH_GRACE_MIN", 5)
+    monkeypatch.setattr(config, "INSTANT_PUBLISH_GRACE_MIN", 12)
     start = ip._start_hhmm()
     assert ip._window_open("19:59", start, "20:00")
     assert not ip._window_open("20:00", start, "20:00")
@@ -52,8 +56,40 @@ def test_ohne_slots_kein_fenster(monkeypatch):
 
 def test_mehrere_slots_beziehen_sich_auf_den_ersten(monkeypatch):
     monkeypatch.setattr(config, "POSTING_SLOTS", ["12:30", "08:00", "18:00"])
-    monkeypatch.setattr(config, "INSTANT_PUBLISH_GRACE_MIN", 5)
-    assert ip._start_hhmm() == "08:05"
+    monkeypatch.setattr(config, "INSTANT_PUBLISH_GRACE_MIN", 12)
+    assert ip._start_hhmm() == "08:12"
+
+
+# ── Laufender Upload ──────────────────────────────────────────────────────
+
+def test_laufender_upload_blockiert(monkeypatch, tmp_path):
+    """Eine frische .mp4 im PUBLIC_MEDIA_DIR heisst: jemand laedt gerade hoch."""
+    monkeypatch.setattr(config, "PUBLIC_MEDIA_DIR", str(tmp_path))
+    assert not ip._upload_in_flight()
+    (tmp_path / "abc123.mp4").write_bytes(b"x")
+    assert ip._upload_in_flight()
+
+
+def test_alte_leiche_blockiert_nicht(monkeypatch, tmp_path):
+    """Ein abgestuerzter Lauf darf den Nachzuegler nicht dauerhaft lahmlegen."""
+    import os
+    monkeypatch.setattr(config, "PUBLIC_MEDIA_DIR", str(tmp_path))
+    leiche = tmp_path / "alt.mp4"
+    leiche.write_bytes(b"x")
+    os.utime(leiche, (0, 0))
+    assert not ip._upload_in_flight()
+
+
+def test_bilder_blockieren_nicht(monkeypatch, tmp_path):
+    """Story-Karten (.jpg) werden ebenfalls gestagt, sind aber kein Reel-Upload."""
+    monkeypatch.setattr(config, "PUBLIC_MEDIA_DIR", str(tmp_path))
+    (tmp_path / "story.jpg").write_bytes(b"x")
+    assert not ip._upload_in_flight()
+
+
+def test_fehlendes_verzeichnis_blockiert_nicht(monkeypatch, tmp_path):
+    monkeypatch.setattr(config, "PUBLIC_MEDIA_DIR", str(tmp_path / "gibtsnicht"))
+    assert not ip._upload_in_flight()
 
 
 # ── Tagesgrenze ───────────────────────────────────────────────────────────

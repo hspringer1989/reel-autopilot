@@ -130,9 +130,11 @@ TIMEZONE = _get("TIMEZONE", "Europe/Berlin")
 # kein Reel rausging. Freigaben VOR dem Slot laufen unverändert über den normalen Slot.
 # Default aus: ein Kanal, der das nicht will, ändert damit sein Verhalten nicht.
 INSTANT_PUBLISH = _get("INSTANT_PUBLISH", "false").lower() == "true"
-# Karenz nach dem Slot, bevor der Nachzügler übernimmt. Deckt den laufenden Upload des
-# Dienstes ab (~2 min), damit nicht beide gleichzeitig dasselbe Reel hochladen.
-INSTANT_PUBLISH_GRACE_MIN = int(_get("INSTANT_PUBLISH_GRACE_MIN", "5"))
+# Karenz nach dem Slot, bevor der Nachzügler übernimmt. Instagram darf für die
+# Videoverarbeitung bis zu ~10 Minuten brauchen (publish_reel pollt 60× à 10 s) und der
+# Hauptdienst setzt den Status erst danach — vorher dürfen beide sich nicht begegnen.
+# Zweite, genauere Sperre: instant_publish._upload_in_flight().
+INSTANT_PUBLISH_GRACE_MIN = int(_get("INSTANT_PUBLISH_GRACE_MIN", "12"))
 # Ende des Nachhol-Fensters (lokale TIMEZONE). Danach wartet die Freigabe auf den
 # nächsten regulären Slot — ein abends freigegebenes Reel geht also nicht nachts raus.
 INSTANT_PUBLISH_UNTIL = _get("INSTANT_PUBLISH_UNTIL", "20:00")
