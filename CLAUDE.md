@@ -360,6 +360,11 @@ Engine-Frames in `stock_reel.py` sitzen noch zu hoch (offener PR-Fix).
 - **Reel 09:00:** `publish_next_approved()` postet das ÄLTESTE freigegebene Reel + Ankündigung.
   → vor 09:00 freigeben; sicherstellen, dass KEIN anderes Reel 'approved' ist; Ersatz-Reels auf
   `rejected`.
+- **Nachzügler (`instant_publish.py`, eigener Dienst `reel-instant-publish.service`):** kommt die
+  Freigabe NACH dem Slot, postet dieser Dienst binnen ~20 s selbst — aber nur im Fenster
+  `erster Slot + INSTANT_PUBLISH_GRACE_MIN` … `INSTANT_PUBLISH_UNTIL` und nur, wenn heute noch
+  KEIN Reel raus ist. Claim `approved`→`publishing` verhindert Doppel-Upload mit dem Hauptdienst.
+  `INSTANT_PUBLISH=false` = aus (Default). Abendfreigaben laufen weiter über den nächsten Slot.
 - **Custom-Zeit (12:00/15:00/15:30):** kein Auto-Slot → **detached Watcher** (`setsid nohup … &`),
   der bei (`approved` UND Zielzeit) postet (`publish_reel`+`announce_new_reel` bzw. `_publish_one`
   für Stories). Doppelvarianten: Watcher wählt die freigegebene, verwirft die andere.
@@ -377,7 +382,10 @@ Engine-Frames in `stock_reel.py` sitzen noch zu hoch (offener PR-Fix).
 - **Doppel-Batch-Guard** (main.py): Build überspringen nur, wenn `kind IN ('candidates','earnings')`
   für heute existiert (NICHT manuelle `'candidate'` — eine früh erstellte Einzel-Analyse wie GRAB
   hat sonst den Tages-Build blockiert).
-- **Instant-Publish:** Reel-„Posten" setzt nur `approved` (postet am Slot); Feed-Posts posten sofort.
+- **Instant-Publish:** Reel-„Posten" setzt nur `approved` (postet am Slot bzw. per Nachzügler-Dienst,
+  s. o.); Feed-Posts posten sofort. Der Slot-Vergleich im Hauptdienst ist minutengenau UND hakt
+  `done_slots` ab, bevor er weiß, ob überhaupt ein Reel bereitliegt — eine Freigabe eine Minute zu
+  spät verfällt daher ohne den Nachzügler-Dienst still (Reel #114, 23.08.2026).
 - **Multichannel:** Engine mit dem Kanal des Bruders geteilt → **Engine-Änderungen nur per PR**,
   nichts kanalabhängiges hardcoden. Direkte Server-Edits sind Notlösung, danach committen/PR'en.
 

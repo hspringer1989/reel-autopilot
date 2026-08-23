@@ -127,6 +127,20 @@ WantedBy=multi-user.target
 Fürs echte Posten braucht Instagram eine öffentliche Medien-URL: nginx-Location auf
 `PUBLIC_MEDIA_DIR` zeigen lassen und `PUBLIC_MEDIA_BASE_URL` setzen (siehe SETUP.md).
 
+**Optional: Nachzügler-Post.** Der Hauptdienst prüft die `POSTING_SLOTS` minutengenau — kommt
+deine Freigabe später, bleibt das Reel bis zum nächsten Tag liegen. Wer das nicht will, aktiviert
+zusätzlich `deploy/reel-instant-publish.service`:
+
+```bash
+sudo cp /opt/reel-autopilot/deploy/reel-instant-publish.service /etc/systemd/system/
+# in der .env: INSTANT_PUBLISH=true  (Fenster über INSTANT_PUBLISH_UNTIL, Default 20:00)
+sudo systemctl daemon-reload && sudo systemctl enable --now reel-instant-publish
+```
+
+Der Dienst postet ein freigegebenes Reel nur dann sofort, wenn der erste Slot des Tages schon
+vorbei ist und heute noch kein Reel rausging — der 09:00-Rhythmus bleibt also erhalten. Ohne
+`INSTANT_PUBLISH=true` beendet er sich beim Start und ändert nichts.
+
 Deploy-Routine: `cd /opt/reel-autopilot && git pull && sudo systemctl restart reel-autopilot`.
 
 ## 7. Zusammenarbeit (Spielregeln)

@@ -1,0 +1,15 @@
+[Unit]
+Description=Reel Autopilot Nachzuegler-Post (Freigabe nach dem Slot sofort veroeffentlichen)
+After=network-online.target reel-autopilot.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/reel-autopilot
+ExecStart=/opt/reel-autopilot/venv/bin/python instant_publish.py
+# Beendet sich mit Erfolg, wenn INSTANT_PUBLISH=false gesetzt ist -> kein Neustart.
+Restart=on-failure
+RestartSec=30
+
+[Install]
+WantedBy=multi-user.target

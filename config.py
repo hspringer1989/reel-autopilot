@@ -122,6 +122,22 @@ PUBLIC_MEDIA_DIR = _get("PUBLIC_MEDIA_DIR")
 POSTING_SLOTS = _get_list("POSTING_SLOTS", "08:00,12:30,18:00")
 TIMEZONE = _get("TIMEZONE", "Europe/Berlin")
 
+# ── Nachzügler-Veröffentlichung (instant_publish.py) ──────────────────────
+# Der Dienst prüft die POSTING_SLOTS minutengenau: kommt die Telegram-Freigabe auch nur
+# eine Minute nach dem Slot, bleibt das Reel den ganzen Tag liegen. Ein separater Dienst
+# (reel-instant-publish.service) schließt genau diese Lücke — er postet ein freigegebenes
+# Reel sofort, aber NUR wenn der erste Slot des Tages bereits vorbei ist und heute noch
+# kein Reel rausging. Freigaben VOR dem Slot laufen unverändert über den normalen Slot.
+# Default aus: ein Kanal, der das nicht will, ändert damit sein Verhalten nicht.
+INSTANT_PUBLISH = _get("INSTANT_PUBLISH", "false").lower() == "true"
+# Karenz nach dem Slot, bevor der Nachzügler übernimmt. Deckt den laufenden Upload des
+# Dienstes ab (~2 min), damit nicht beide gleichzeitig dasselbe Reel hochladen.
+INSTANT_PUBLISH_GRACE_MIN = int(_get("INSTANT_PUBLISH_GRACE_MIN", "5"))
+# Ende des Nachhol-Fensters (lokale TIMEZONE). Danach wartet die Freigabe auf den
+# nächsten regulären Slot — ein abends freigegebenes Reel geht also nicht nachts raus.
+INSTANT_PUBLISH_UNTIL = _get("INSTANT_PUBLISH_UNTIL", "20:00")
+INSTANT_PUBLISH_POLL_S = int(_get("INSTANT_PUBLISH_POLL_S", "20"))
+
 # ── Community (DM-/Kommentar-Automatisierung + Engagement-Digest) ──────────
 # Kill-Switch (Default aus). SHADOW klassifiziert + meldet nur, postet nie (Phase 1).
 COMMUNITY_ENABLED = _get("COMMUNITY_ENABLED", "false").lower() == "true"
