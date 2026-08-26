@@ -13,6 +13,7 @@ from pathlib import Path
 from loguru import logger
 from sqlalchemy import select
 from telegram import Bot, InlineKeyboardButton, InlineKeyboardMarkup, Update
+from telegram.error import TelegramError
 from telegram.ext import (
     Application,
     CallbackQueryHandler,
@@ -444,21 +445,42 @@ async def _handle_plan_callback(query, action: str, plan_id: int) -> None:
 
 
 async def _finish_callback(query, note: str) -> None:
-    """Strip buttons and append the outcome note to the reviewed message."""
+    """Strip buttons and append the outcome note to the reviewed message.
+
+    Auch das ist Kosmetik: Die Entscheidung steht zu diesem Zeitpunkt bereits in der
+    Datenbank. Schlaegt das Bearbeiten fehl (zu alte Nachricht, Netzproblem), darf das
+    keine Exception nach oben werfen — sonst sieht es im Log wie ein Fehlschlag der
+    Freigabe aus, obwohl sie gegriffen hat.
+    """
     msg = query.message
-    if msg.caption is not None:  # photo message (reel/story)
-        await query.edit_message_caption(
-            caption=f"{msg.caption}\n\n{note}"[:1024], reply_markup=None
-        )
-    else:  # text message (feed/community prompt)
-        await query.edit_message_text(
-            text=f"{msg.text or ''}\n\n{note}"[:4096], reply_markup=None
-        )
+    try:
+        if msg.caption is not None:  # photo message (reel/story)
+            await query.edit_message_caption(
+                caption=f"{msg.caption}\n\n{note}"[:1024], reply_markup=None
+            )
+        else:  # text message (feed/community prompt)
+            await query.edit_message_text(
+                text=f"{msg.text or ''}\n\n{note}"[:4096], reply_markup=None
+            )
+    except TelegramError as exc:
+        logger.warning(f"Review-Nachricht konnte nicht aktualisiert werden ({exc}) — "
+                       f"die Entscheidung selbst ist gespeichert: {note}")
 
 
 async def _on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     query = update.callback_query
-    await query.answer()
+    # ⚠️ query.answer() darf die Entscheidung NIE verhindern (Vorfall 23.08.2026).
+    # Telegram laesst eine Callback-Query nur wenige Sekunden lang quittieren. War der
+    # Event-Loop in der Zwischenzeit blockiert, wirft answer() "Query is too old" —
+    # stand der Aufruf ungeschuetzt am Anfang, brach der ganze Handler ab und die
+    # Freigabe wurde stillschweigend verworfen. Der Nutzer sah nur einen ewigen
+    # "loading"-Spinner. Das Quittieren ist reine Kosmetik, die Entscheidung nicht:
+    # deshalb Fehler schlucken und weitermachen.
+    try:
+        await query.answer()
+    except TelegramError as exc:
+        logger.warning(f"Callback konnte nicht quittiert werden ({exc}) — "
+                       "Entscheidung wird trotzdem ausgefuehrt")
 
     # Community comment/DM decisions post immediately (or skip/hide) via the
     # community pipelines, then annotate the message. Handled up front and returned.

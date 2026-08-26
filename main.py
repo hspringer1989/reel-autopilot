@@ -17,6 +17,7 @@
 import argparse
 import asyncio
 from datetime import datetime, timezone
+from pathlib import Path
 from zoneinfo import ZoneInfo
 
 from loguru import logger
@@ -351,6 +352,23 @@ async def _fetch_daily_insights() -> None:
     logger.info(f"Insights für {len(published)} Reels abgerufen")
 
 
+def _autogen_marker(day: str) -> Path:
+    """Tagesmarker der Abend-Automatik.
+
+    ⚠️ `done_slots` liegt nur im Speicher. Ein Neustart innerhalb des Catch-up-Fensters
+    (REEL_AUTOGEN_TIME bis REEL_AUTOGEN_CATCHUP_UNTIL, aktuell 19:00–23:00) startet die
+    Abend-Automatik sonst ein zweites Mal und baut ein Duplikat — samt LLM-Kosten und
+    ElevenLabs-Guthaben. Dieselbe Fehlerklasse wie die bekannte Doppel-Batch-Falle beim
+    Vormittags-Neustart, nur fuer den Abend-Reel (aufgefallen 23.08.2026).
+
+    Bewusst ein Dateimarker und KEINE Ableitung aus dem Reel-Inhalt: Die Automatik hat
+    zwei Pfade (Recherche und RSS-Sicherheitsnetz), und nur der erste hinterlaesst
+    `autonomous` im script_json. Ein erster Versuch, den Lauf am Flag zu erkennen, hat
+    die Reels des Fallback-Pfades deshalb nicht gesehen. Der Marker gilt fuer beide.
+    """
+    return Path(config.OUTPUT_DIR).parent / f".autogen_done_{day}"
+
+
 async def _run_evening_autogen() -> None:
     """Abend-Automatik: Rueckschau, dann ein Reel fuer morgen in die Freigabe-Warteschlange.
 
@@ -592,7 +610,16 @@ async def _run_loop() -> None:
                     and config.REEL_AUTOGEN_TIME <= hhmm < config.REEL_AUTOGEN_CATCHUP_UNTIL
                     and (slot_key[0], "autogen") not in done_slots):
                 done_slots.add((slot_key[0], "autogen"))
-                await _run_evening_autogen()
+                # Zweite, PERSISTENTE Sperre neben done_slots (nur im Speicher), damit
+                # ein Neustart im Catch-up-Fenster kein Duplikat baut.
+                marker = _autogen_marker(slot_key[0])
+                if marker.exists():
+                    logger.info("Abend-Automatik uebersprungen: fuer heute bereits "
+                                f"gelaufen ({marker.name})")
+                else:
+                    marker.parent.mkdir(parents=True, exist_ok=True)
+                    marker.write_text(_now_local().isoformat(), encoding="utf-8")
+                    await _run_evening_autogen()
 
             # 6) daily insights
             if now.strftime("%H:%M") == _INSIGHTS_SLOT and (slot_key[0], "insights") not in done_slots:
