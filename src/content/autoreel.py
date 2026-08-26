@@ -16,6 +16,7 @@ falschen Zahlen oder einem themenfremden Startbild kostet Vertrauen.
 """
 from __future__ import annotations
 
+import asyncio
 import json
 from dataclasses import dataclass
 from datetime import datetime, timezone
@@ -154,8 +155,22 @@ def _write_script(llm: LLMProvider, research: Research,
 
 
 async def generate_autonomous_reel(target_seconds: int = 40) -> AutoReel:
-    """Der volle Weg. Gibt bei jedem Abbruch eine Begründung zurück, die per
-    Telegram gemeldet werden kann — ein stiller Ausfall wäre schlimmer als keiner."""
+    """Der volle Weg, ausgelagert in einen Thread.
+
+    ⚠️ Der Rumpf ist von der ersten bis zur letzten Zeile SYNCHRON: LLM-Aufrufe,
+    Pexels-Downloads, ElevenLabs und vor allem `render_reel` (ffmpeg, Minuten).
+    Frueher lief das direkt im Event-Loop und hat waehrend des gesamten Abend-Builds
+    den Telegram-Poller lahmgelegt — Freigabe-Buttons blieben auf "loading" haengen
+    und die Callback-Query lief ab, bevor der Handler ueberhaupt drankam
+    (Vorfall 23.08.2026). Deshalb dasselbe Muster wie `src/pipeline.py`:
+    `await asyncio.to_thread(...)`.
+    """
+    return await asyncio.to_thread(_generate_autonomous_reel_sync, target_seconds)
+
+
+def _generate_autonomous_reel_sync(target_seconds: int = 40) -> AutoReel:
+    """Gibt bei jedem Abbruch eine Begründung zurück, die per Telegram gemeldet
+    werden kann — ein stiller Ausfall wäre schlimmer als keiner."""
     from src.render.renderer import pick_music, render_reel
     from src.tts.base import get_tts
 
