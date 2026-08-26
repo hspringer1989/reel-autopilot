@@ -42,6 +42,60 @@ def test_unknown_action_and_missing_reel():
     assert apply_decision(99999, "approve") is None
 
 
+# ── Video-Metadaten beim Freigabe-Versand ─────────────────────────────────
+class _FakeBot:
+    """Records the send_video kwargs instead of talking to Telegram."""
+
+    def __init__(self, token=None):
+        self.calls: list[dict] = []
+
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, *exc):
+        return False
+
+    async def send_video(self, **kwargs):
+        self.calls.append(kwargs)
+
+    async def send_message(self, **kwargs):
+        return None
+
+
+async def test_review_video_carries_duration(monkeypatch, tmp_path):
+    """Without `duration` Telegram stores 0, the player has no length and cuts
+    streamed videos off before the end (Reel #120, 26.08.2026)."""
+    from src.review import telegram_bot
+
+    video = tmp_path / "reel.mp4"
+    video.write_bytes(b"not really a video")
+    bot = _FakeBot()
+    monkeypatch.setattr(telegram_bot, "Bot", lambda token=None: bot)
+    monkeypatch.setattr(telegram_bot, "_video_duration", lambda _p: 48)
+    monkeypatch.setattr(telegram_bot, "_video_thumbnail", lambda _p: None)
+
+    await telegram_bot.send_for_review(_make_reel(), str(video), "Caption")
+
+    assert bot.calls[0]["duration"] == 48
+    assert bot.calls[0]["supports_streaming"] is True
+
+
+async def test_review_video_survives_missing_ffprobe(monkeypatch, tmp_path):
+    """An unreadable duration must not block the approval message."""
+    from src.review import telegram_bot
+
+    video = tmp_path / "reel.mp4"
+    video.write_bytes(b"not really a video")
+    bot = _FakeBot()
+    monkeypatch.setattr(telegram_bot, "Bot", lambda token=None: bot)
+    monkeypatch.setattr(telegram_bot, "_video_duration", lambda _p: 0)
+    monkeypatch.setattr(telegram_bot, "_video_thumbnail", lambda _p: None)
+
+    await telegram_bot.send_for_review(_make_reel(), str(video), "Caption")
+
+    assert bot.calls[0]["duration"] is None
+
+
 # ── Week-plan buttons (Redaktionssitzung) ──────────────────────────────────
 class _FakeMessage:
     """A plain text message (no caption) — `_finish_callback` edits its text."""
