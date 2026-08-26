@@ -6,6 +6,8 @@ Two-stage editorial flow: a week PLAN (`plan:` callbacks) is approved first, whi
 generates the posts; every generated post then gets its own review (`feed:` callbacks).
 Both can be adjusted by REPLYING to their Telegram message with a free-text wish."""
 import asyncio
+import subprocess
+import tempfile
 from pathlib import Path
 
 from loguru import logger
@@ -94,6 +96,36 @@ def _provenance(reel_id: int) -> str:
     return "\n".join(lines)
 
 
+def _video_duration(path: str) -> int:
+    """Sekunden des fertigen Reels. Ohne diesen Wert speichert Telegram `duration=0`:
+    der Player kennt die Länge dann nicht, zeigt keine brauchbare Fortschrittsleiste
+    und bricht gestreamte Videos vor dem Ende ab (Reel #120, 26.08.2026)."""
+    try:
+        probe = subprocess.run(
+            ["ffprobe", "-v", "error", "-show_entries", "format=duration",
+             "-of", "csv=p=0", path],
+            capture_output=True, text=True, check=True)
+        return int(round(float(probe.stdout.strip() or 0)))
+    except Exception as exc:  # noqa: BLE001
+        logger.warning(f"Videolänge nicht ermittelbar ({exc}) — sende ohne duration")
+        return 0
+
+
+def _video_thumbnail(path: str) -> str | None:
+    """Standbild aus Sekunde 1 als Telegram-Vorschau (Telegram erzeugt für
+    Bot-Uploads keine eigene). Max. 320px/200 kB laut Bot-API."""
+    thumb = Path(tempfile.gettempdir()) / f"tg_thumb_{Path(path).stem}.jpg"
+    try:
+        subprocess.run(
+            ["ffmpeg", "-hide_banner", "-v", "error", "-ss", "1", "-i", path,
+             "-frames:v", "1", "-vf", "scale=320:-2", "-q:v", "5", str(thumb), "-y"],
+            check=True)
+        return str(thumb) if thumb.exists() else None
+    except Exception as exc:  # noqa: BLE001
+        logger.debug(f"Thumbnail für {path} fehlgeschlagen: {exc}")
+        return None
+
+
 async def send_for_review(reel_id: int, video_path: str, caption: str) -> None:
     """One-shot send (usable from the CLI without the polling loop running;
     the button callback is processed once `python main.py run` polls).
@@ -104,19 +136,28 @@ async def send_for_review(reel_id: int, video_path: str, caption: str) -> None:
     bot = Bot(token=config.TELEGRAM_BOT_TOKEN)
     text = f"🎬 Reel #{reel_id} wartet auf Freigabe\n\n{caption}"
     provenance = _provenance(reel_id)
+    duration = _video_duration(video_path)
+    thumb_path = _video_thumbnail(video_path)
     async with bot:
         with open(video_path, "rb") as video:
-            await bot.send_video(
-                chat_id=config.TELEGRAM_CHAT_ID,
-                video=video,
-                caption=text[:1024],
-                reply_markup=_keyboard(reel_id),
-                width=config.REEL_WIDTH,
-                height=config.REEL_HEIGHT,
-                supports_streaming=True,
-                read_timeout=120,
-                write_timeout=300,
-            )
+            thumb = open(thumb_path, "rb") if thumb_path else None
+            try:
+                await bot.send_video(
+                    chat_id=config.TELEGRAM_CHAT_ID,
+                    video=video,
+                    caption=text[:1024],
+                    reply_markup=_keyboard(reel_id),
+                    width=config.REEL_WIDTH,
+                    height=config.REEL_HEIGHT,
+                    duration=duration or None,
+                    thumbnail=thumb,
+                    supports_streaming=True,
+                    read_timeout=120,
+                    write_timeout=300,
+                )
+            finally:
+                if thumb:
+                    thumb.close()
         if provenance:
             await bot.send_message(
                 chat_id=config.TELEGRAM_CHAT_ID,
