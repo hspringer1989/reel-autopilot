@@ -309,7 +309,13 @@ def main() -> None:
     ap.add_argument("--frames-only", action="store_true",
                     help="nur Frames zeichnen + Safe-Zone messen (kein TTS, kein Rendern)")
     ap.add_argument("--no-review", action="store_true", help="nicht nach Telegram senden")
+    ap.add_argument("--opener-id", type=int, help="Pexels-ID fuer den Opener (Poster vorher sichten!)")
+    ap.add_argument("--cta-id", type=int, help="Pexels-ID fuer das Schlussbild")
     args = ap.parse_args()
+
+    global OPENER_ID, CTA_ID
+    OPENER_ID = args.opener_id or OPENER_ID
+    CTA_ID = args.cta_id or CTA_ID
 
     words = sum(len(t.split()) for t in TEXTS)
     print(f"Sprechtext: {words} Wörter ⇒ erwartet rund {words / 2.47:.0f} s")
