@@ -24,6 +24,7 @@ Opener-Hook (heller, bunter Pexels-Clip)  →  4 gebrandete Vergleichs-Frames  �
 | `build_week_reel.py`, `build_woche_reel.py`, `build_summer_reel.py` | Wochenausblick, frei betextet |
 | `build_supermittwoch_reel.py` | Termin-Vorschau (mehrere Events an einem Tag) |
 | `build_crash_anim.py` | animierte Frames statt Standbildern |
+| `build_performance_reel.py` | datengetriebener Monats-Rückblick: vorgestellte Aktien (Story-DB) vs. heute, inkl. DAX/S&P 500 |
 
 Die gelebten Regeln (Opener-Auswahl, Safe-Zone, Stimme, Zahlen als Wörter) stehen im
 Skill `reel-redakteur` — vor dem Bauen dort nachlesen, danach LEARNINGS ergänzen.
