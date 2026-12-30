@@ -157,6 +157,10 @@ def _shell(inner: str, title: str, desc: str, home: bool) -> str:
   body{{margin:0;font-family:-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;color:var(--ink);background:var(--bg);line-height:1.5}}
   a{{color:var(--blue)}}
   .wrap{{max-width:1140px;margin:0 auto;padding:0 16px}}
+  .promo{{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:8px 16px;background:#f5cf14;color:#111;padding:12px 16px;text-align:center}}
+  .promo p{{margin:0;font-weight:800;font-size:1.05rem}}
+  .promo div{{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}}
+  .promo a{{background:#111;color:#fff;font-weight:800;text-decoration:none;padding:.6rem 1.1rem;border-radius:999px;white-space:nowrap}}
   /* hero — logo left + text right on desktop, stacked+centered on mobile */
   .hero{{position:relative;overflow:hidden;background:linear-gradient(120deg,var(--blue),var(--navy));color:#fff;padding:26px 0 34px}}
   .hero-in{{display:flex;align-items:center;gap:30px;text-align:left}}
@@ -228,6 +232,16 @@ def _shell(inner: str, title: str, desc: str, home: bool) -> str:
 </html>"""
 
 
+def _promo_html() -> str:
+    """Optionaler Hinweisstreifen ganz oben auf der Startseite (SITE_PROMO im Kanal-Profil:
+    {"text": ..., "links": [(Beschriftung, URL), ...]}). Fehlt der Key oder ist er leer: nichts."""
+    promo = getattr(_P, "SITE_PROMO", None)
+    if not promo:
+        return ""
+    links = "".join(f'<a href="{_esc(url)}">{_esc(label)}</a>' for label, url in promo["links"])
+    return f'  <aside class="promo"><p>{_esc(promo["text"])}</p><div>{links}</div></aside>\n'
+
+
 def _render_index(items: list[dict]) -> str:
     by_date: dict[str, list[dict]] = defaultdict(list)
     for it in items:
@@ -251,7 +265,7 @@ def _render_index(items: list[dict]) -> str:
         f'<option value="{mm}">{_MONTHS[int(mm)]}</option>' for mm in months)
     day_opts = '<option value="">Alle Tage</option>' + "".join(
         f'<option value="{dd}">{int(dd)}.</option>' for dd in days)
-    inner = f"""  <header class="hero">
+    inner = _promo_html() + f"""  <header class="hero">
     <div class="wrap hero-in">
       <img class="logo" src="logo.png" alt="{_esc(_P.SITE_BRAND)} — {_esc(_P.SITE_TAGLINE)}">
       <div class="hero-txt">

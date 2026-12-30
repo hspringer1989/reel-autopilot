@@ -85,3 +85,12 @@ def test_card_html_escapes_and_marks_trend():
     assert "<script>" not in card and "&lt;script&gt;" in card   # escaped, not injected
     assert "T&amp;T" in card
     assert "TREND" in card
+
+
+def test_promo_strip_is_optional(monkeypatch):
+    from src.site import generator as g
+    monkeypatch.setattr(g._P, "SITE_PROMO", None, raising=False)
+    assert 'class="promo"' not in g._render_index([])
+    monkeypatch.setattr(g._P, "SITE_PROMO", {"text": "Hallo <b>", "links": [("Los", "https://example.org/a")]}, raising=False)
+    page = g._render_index([])
+    assert 'class="promo"' in page and "Hallo &lt;b&gt;" in page and 'href="https://example.org/a"' in page

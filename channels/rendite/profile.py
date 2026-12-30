@@ -299,6 +299,12 @@ SITE_FOOTER_DISCLAIMER = (
 SITE_META_DESC = ("Tägliche datenbasierte Aktien-Analysen (Charttechnik + Fundamental) von "
                   "Renditeradar, dauerhaft nach Datum abrufbar. Keine Anlageberatung.")
 SITE_SEARCH_HINT = "🔎 Aktie suchen (z. B. Nvidia, SAP) …"
+# Hinweisstreifen ganz oben auf der Startseite; None = aus
+SITE_PROMO = {
+    "text": "🚇 Berliner Bahn selber fahren? Zum Spiel:",
+    "links": [("S-Bahn S3", "https://neoncoast.renditeradar.eu/sbahn/"),
+              ("U-Bahn U5", "https://neoncoast.renditeradar.eu/ubahn/")],
+}
 # Ältere Karten nutzen das Vor-Redesign-Layout — erst ab hier ins Archiv aufnehmen.
 SITE_MIN_DATE = "2026-07-24"
 # Impressum (§ 5 DDG / § 18 Abs. 2 MStV) — Pflichtangaben des Betreibers.
