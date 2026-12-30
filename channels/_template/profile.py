@@ -165,6 +165,7 @@ SITE_HERO_DISCLAIMER = "TODO: kurzer Hinweis unter dem Intro."
 SITE_FOOTER_DISCLAIMER = "TODO: rechtlicher Hinweis im Footer."
 SITE_META_DESC = "TODO: Meta-Description für Suchmaschinen."
 SITE_SEARCH_HINT = "🔎 Suchen …"
+# SITE_PROMO = {"text": "Hinweis ganz oben", "links": [("Beschriftung", "https://…")]}  # optional
 SITE_MIN_DATE = "1970-01-01"       # Karten ab diesem Datum ins Archiv aufnehmen
 # Impressum (§ 5 DDG / § 18 Abs. 2 MStV) — Pflichtangaben des Betreibers.
 SITE_IMPRESSUM_NAME = "TODO(<channel>)"
